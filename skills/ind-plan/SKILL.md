@@ -13,7 +13,7 @@ description: >-
 ## Build
 
 ```bash
-python skills/ind-plan/scripts/plan.py build RELIANCE [--style swing|positional|intraday] [--targets 2,3] [--stop-buffer-atr 0.5]
+python skills/ind-plan/scripts/plan.py build RELIANCE [--style swing|positional|intraday] [--targets 3,4] [--stop-buffer-atr 0.5]
 ```
 
 Needs `technical.json` for the symbol (run ind-technical first). It refuses to build when the
@@ -24,7 +24,7 @@ Plan rules (in `shared/technical.py`):
 
 - **Entry**: limit at the last close, valid 3 days.
 - **Stop**: min(last swing low, entry - 1 ATR) - 0.5 ATR.
-- **Targets**: entry + 2R and + 3R by default, each capped at chart resistance (swing high, 20-day
+- **Targets**: entry + 3R and + 4R by default, each capped at chart resistance (swing high, 20-day
   high, support/resistance clusters) and never stretched past it; exits split evenly.
 - **Reward:risk**: `gross_rr` (price only) and `net_rr` (after Groww + statutory charges).
 - **Trail**: Chandelier, 22 periods, 3x ATR, activated at +1R.

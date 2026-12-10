@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and validate plan.json from technical.json (+ events.json event risk).
 
-  python plan.py build RELIANCE [--style swing] [--targets 2,3] [--allow-unaligned]
+  python plan.py build RELIANCE [--style swing] [--targets 3,4] [--allow-unaligned]
   python plan.py validate [--file trader/outputs/plan.json]
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ def main(argv=None) -> int:
     b = sub.add_parser("build")
     b.add_argument("symbol")
     b.add_argument("--style", default="swing", choices=plan_schema.STYLES)
-    b.add_argument("--targets", default="2,3", help="R multiples, comma-separated")
+    b.add_argument("--targets", default="3,4", help="R multiples, comma-separated")
     b.add_argument("--stop-buffer-atr", type=float, default=0.5)
     b.add_argument("--allow-unaligned", action="store_true",
                    help="build even when timeframes are not aligned (marked in the plan)")

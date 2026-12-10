@@ -19,17 +19,18 @@ def test_regime_risk_on_and_off():
         research.market_regime(up[:50])
 
 
-def test_screen_hygiene_and_fail_closed():
+def test_screen_hygiene_and_unknown_fundamentals():
     tiny = {**GOOD_ROW, "symbol": "TINY", "mcap_cr": 300}
     pledged = {**GOOD_ROW, "symbol": "PLEDGE", "promoter_pledge_pct": 40}
     missing = {k: v for k, v in GOOD_ROW.items() if k != "roce"} | {"symbol": "NOROCE"}
     asm = {**GOOD_ROW, "symbol": "ASMCO", "surveillance": ["ASM"]}
     bank = {**GOOD_ROW, "symbol": "BANKCO", "debt_to_equity": 8, "is_financial": True}
     res = research.screen([GOOD_ROW, tiny, pledged, missing, asm, bank])
-    assert [p["symbol"] for p in res["passed"]] == sorted(["BANKCO", "GOODCO"])
+    assert [p["symbol"] for p in res["passed"]] == sorted(["BANKCO", "GOODCO", "NOROCE"])
     failed = {f["symbol"]: " ".join(f["reasons"]) for f in res["failed"]}
     assert "hygiene" in failed["TINY"] and "pledge" in failed["PLEDGE"]
-    assert "roce missing" in failed["NOROCE"] and "surveillance" in failed["ASMCO"]
+    assert "surveillance" in failed["ASMCO"]
+    assert next(p for p in res["passed"] if p["symbol"] == "NOROCE")["unverified"] == ["roce"]
 
 
 def test_red_flags():

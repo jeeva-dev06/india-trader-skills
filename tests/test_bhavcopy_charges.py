@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from shared import bhavcopy, charges_calc, data_provider, risk_engine, sizing, technical
+from shared import bhavcopy, charges_calc, data_provider, research, risk_engine, sizing, technical
 from shared.brokers import mcp_check
 
 
@@ -130,3 +130,22 @@ def test_groww_inventory_is_read_only():
     rep = mcp_check.report()
     assert rep["tool_count"] == len(set(rep["tools"])) == 31
     assert rep["mode_hint"] == "read_only" and rep["execution"] == "ticket_only"
+
+
+def test_plan_first_target_is_3r_and_still_capped():
+    tech = {"daily": {"close": 100.0, "atr14": 2.0, "last_swing_low": 97.0, "levels": []},
+            "weekly": {}, "intraday": {}}
+    clear = technical.build_plan("X", tech)
+    assert [t["r"] for t in clear["targets"]] == [3.0, 4.0]
+    tech["daily"]["last_swing_high"] = 105.0
+    capped = technical.build_plan("X", tech)["targets"]
+    assert [(t["price"], t["basis"]) for t in capped] == [(105.0, "resistance")]
+
+
+def test_screen_unknown_fundamentals_do_not_fail_but_market_data_does():
+    row = {"symbol": "A", "mcap_cr": 5000, "avg_traded_value_cr": 50, "close": 110, "ema200": 100}
+    res = research.screen([row, dict(row, symbol="B", ema200=None), dict(row, symbol="C", close=90),
+                           dict(row, symbol="D", avg_traded_value_cr=1), dict(row, symbol="E", roe=2)])
+    assert [p["symbol"] for p in res["passed"]] == ["A"]
+    assert {"roce", "promoter_pledge_pct", "pe_vs_industry"} <= set(res["passed"][0]["unverified"])
+    assert sorted(f["symbol"] for f in res["failed"]) == ["B", "C", "D", "E"]

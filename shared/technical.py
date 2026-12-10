@@ -109,7 +109,7 @@ def anchored_targets(daily: dict, entry: float, risk: float, targets_r: tuple[fl
 
 
 def build_plan(symbol: str, tech: dict, style: str = "swing", stop_atr_buffer: float = 0.5,
-               targets_r: tuple[float, ...] = (2.0, 3.0), exchange: str = "NSE",
+               targets_r: tuple[float, ...] = (3.0, 4.0), exchange: str = "NSE",
                sector: str | None = None, event_risk: list | None = None,
                today: dt.date | None = None, valid_days: int = 3) -> dict:
     """Plan from technical.json: entry at the last close (limit), stop = swing low - buffer*ATR."""

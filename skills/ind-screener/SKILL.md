@@ -4,7 +4,7 @@ description: >-
   Fundamental + technical + liquidity screener for NSE/BSE stocks using Screener.in-style data
   (screener-mcp): market cap and traded-value hygiene floors, ASM/GSM surveillance exclusion, P/E vs
   industry, ROCE/ROE, debt, growth, promoter holding and pledge, and price above the 200-day EMA.
-  Fails closed on missing data and writes the market snapshot ind-risk needs. Use when the user says
+  Missing fundamentals are marked unverified; writes the market snapshot ind-risk needs. Use when the user says
   "screen stocks", "find quality midcaps", "shortlist", "stocks with low debt and high ROCE", or
   "build my watchlist".
 ---
@@ -41,12 +41,14 @@ Default rules (override any key with `--rules`): mcap >= ₹500 Cr and avg trade
 (hygiene, always on), P/E <= 1.5x industry, ROCE and ROE >= 12%, D/E <= 1 (skipped for financials),
 3-year sales and profit growth >= 8%, pledge <= 25%, promoter holding >= 30%, close above EMA200.
 
-A row missing any metric **fails** that rule. Report "missing data", never assume a value.
+Missing market cap, traded value, close or EMA200 **fails** the row. A missing fundamental (Groww
+gives no ROCE or promoter pledge) is `unknown`: it is listed in that row's `unverified`, does not
+fail the row and adds nothing to its score. Never assume a value.
 
 Outputs: `trader/outputs/screen.json` (passed, ranked by score; failed, with reasons) and merges
 liquidity/sector/surveillance/price fields into `trader/outputs/market_snapshot.json`.
 
 ## Report
 
-The passed list with scores, then a count of failures grouped by reason. A screen pass is a
+The passed list with scores and each name's `unverified` fields, then a count of failures grouped by reason. A screen pass is a
 starting shortlist, not a buy list: next are ind-analyst, ind-smartmoney, ind-news, ind-technical.

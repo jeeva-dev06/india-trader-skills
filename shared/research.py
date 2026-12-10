@@ -57,11 +57,16 @@ DEFAULT_SCREEN = {
 
 
 def screen(rows: list[dict], rules: dict | None = None) -> dict:
-    """Filter + rank. A missing metric fails its rule (fail closed). Financials skip D/E."""
+    """Filter + rank. Financials skip D/E.
+
+    Market cap, traded value, surveillance and trend fail closed. A fundamental the data source did
+    not give is "unknown": listed in the row's `unverified`, neither passed nor failed, and it adds
+    nothing to the score.
+    """
     r = {**DEFAULT_SCREEN, **(rules or {})}
     passed, failed = [], []
     for row in rows:
-        why = []
+        why, unverified = [], []
         g = row.get
         def need(key, ok, msg):
             v = g(key)
@@ -69,37 +74,43 @@ def screen(rows: list[dict], rules: dict | None = None) -> dict:
                 why.append(f"{key} missing")
             elif not ok(v):
                 why.append(msg.format(v=v))
+        def check(key, ok, msg):
+            if g(key) is None:
+                unverified.append(key)
+            else:
+                need(key, ok, msg)
         need("mcap_cr", lambda v: v >= r["min_mcap_cr"], "mcap ₹{v} Cr below hygiene floor")
         need("avg_traded_value_cr", lambda v: v >= r["min_avg_traded_value_cr"], "traded value ₹{v} Cr below floor")
         if g("surveillance"):
             why.append(f"surveillance: {', '.join(g('surveillance'))}")
-        if g("pe") is not None and g("industry_pe"):
-            if g("pe") <= 0:
-                why.append("negative earnings (P/E <= 0)")
-            elif g("pe") / g("industry_pe") > r["max_pe_vs_industry"]:
-                why.append(f"P/E {g('pe')} > {r['max_pe_vs_industry']}x industry {g('industry_pe')}")
-        else:
-            why.append("pe / industry_pe missing")
-        need("roce", lambda v: v >= r["min_roce"], "ROCE {v}% low")
-        need("roe", lambda v: v >= r["min_roe"], "ROE {v}% low")
+        if g("pe") is not None and g("pe") <= 0:
+            why.append("negative earnings (P/E <= 0)")
+        elif g("pe") is None or not g("industry_pe"):
+            unverified.append("pe_vs_industry")
+        elif g("pe") / g("industry_pe") > r["max_pe_vs_industry"]:
+            why.append(f"P/E {g('pe')} > {r['max_pe_vs_industry']}x industry {g('industry_pe')}")
+        check("roce", lambda v: v >= r["min_roce"], "ROCE {v}% low")
+        check("roe", lambda v: v >= r["min_roe"], "ROE {v}% low")
         if not g("is_financial"):
-            need("debt_to_equity", lambda v: v <= r["max_debt_to_equity"], "D/E {v} high")
-        need("sales_growth_3y", lambda v: v >= r["min_sales_growth_3y"], "3y sales growth {v}% low")
-        need("profit_growth_3y", lambda v: v >= r["min_profit_growth_3y"], "3y profit growth {v}% low")
-        need("promoter_pledge_pct", lambda v: v <= r["max_pledge_pct"], "promoter pledge {v}% high")
-        need("promoter_holding", lambda v: v >= r["min_promoter_holding"], "promoter holding {v}% low")
+            check("debt_to_equity", lambda v: v <= r["max_debt_to_equity"], "D/E {v} high")
+        check("sales_growth_3y", lambda v: v >= r["min_sales_growth_3y"], "3y sales growth {v}% low")
+        check("profit_growth_3y", lambda v: v >= r["min_profit_growth_3y"], "3y profit growth {v}% low")
+        check("promoter_pledge_pct", lambda v: v <= r["max_pledge_pct"], "promoter pledge {v}% high")
+        check("promoter_holding", lambda v: v >= r["min_promoter_holding"], "promoter holding {v}% low")
         if r["require_above_ema200"]:
             if g("close") is None or g("ema200") is None:
                 why.append("close / ema200 missing")
             elif g("close") < g("ema200"):
                 why.append("below 200-day EMA")
         if why:
-            failed.append({"symbol": g("symbol"), "reasons": why})
+            failed.append({"symbol": g("symbol"), "reasons": why, "unverified": unverified})
         else:
-            q = (min(g("roce"), 40) + min(g("roe"), 40)) / 2
-            gr = (min(g("sales_growth_3y"), 40) + min(g("profit_growth_3y"), 40)) / 2
-            val = max(0.0, 1.5 - g("pe") / g("industry_pe")) * 20
-            passed.append({"symbol": g("symbol"), "score": round(q + gr + val, 2), "sector": g("sector")})
+            capped = lambda key: min(g(key) or 0, 40)
+            q = (capped("roce") + capped("roe")) / 2
+            gr = (capped("sales_growth_3y") + capped("profit_growth_3y")) / 2
+            val = 0.0 if "pe_vs_industry" in unverified else max(0.0, 1.5 - g("pe") / g("industry_pe")) * 20
+            passed.append({"symbol": g("symbol"), "score": round(q + gr + val, 2), "sector": g("sector"),
+                           "unverified": unverified})
     passed.sort(key=lambda x: (-x["score"], x["symbol"]))
     return {"rules": r, "passed": passed, "failed": failed}
 
