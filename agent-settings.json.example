@@ -1,0 +1,19 @@
+{
+  "_note": "Copy the permissions block into your agent's project settings file. Order tools and the live execute command always ask; never move them to allow. 'mcp__groww' covers every Groww tool; if your client names the server differently, use that prefix (case matters).",
+  "permissions": {
+    "ask": [
+      "mcp__groww",
+      "mcp__kite__place_order",
+      "mcp__kite__modify_order",
+      "mcp__kite__cancel_order",
+      "mcp__kite__place_gtt_order",
+      "Bash(python skills/ind-broker/scripts/broker.py execute:*)"
+    ],
+    "deny": [
+      "mcp__nse-bhavcopy__force_gc",
+      "Bash(*GROWW_ENABLE_LIVE_ORDERS*)",
+      "Read(.env)",
+      "Read(.env.*)"
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+# runtime state (personal, never committed)
+trader/*.json
+!trader/*.json.example
+trader/outputs/*
+!trader/outputs/.gitkeep
+trader/cache/
+trader/*.csv
+
+# secrets and local MCP / agent config
+.env
+.env.*
+.mcp.json
+.*/settings.json
+.*/settings.local.json
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+venv/

@@ -1,0 +1,35 @@
+{
+  "mcpServers": {
+    "groww": {
+      "type": "http",
+      "url": "https://mcp.groww.in/mcp"
+    },
+    "nse-bhavcopy": {
+      "type": "http",
+      "url": "https://mcp.nseindia.in/bhavcopy/cm/mcp",
+      "_note": "Official NSE, no auth. End-of-day cash-market data. Prices are unadjusted for splits and bonuses."
+    },
+    "cm-market": {
+      "type": "http",
+      "url": "https://mcp.nseindia.in/cmmkt/mcp",
+      "_note": "Official NSE, no auth. Cash quotes delayed 1-3 minutes: not for order pricing."
+    }
+  },
+  "_optional_servers_move_into_mcpServers_to_enable": {
+    "screener": {
+      "command": "uvx",
+      "args": ["screener-mcp"],
+      "_note": "github.com/LogeshR15/screener-mcp - Screener.in fundamentals, shareholding, announcements. Check its README for the current install command."
+    },
+    "kite": {
+      "type": "http",
+      "url": "https://mcp.kite.trade/mcp",
+      "_note": "Secondary broker. Hosted Kite MCP excludes regular order placement (GTT allowed)."
+    }
+  },
+  "_notes": [
+    "Copy this file to .mcp.json (gitignored). Groww uses OAuth: open your agent's MCP menu (usually /mcp), select groww, Authenticate. The session lasts one day.",
+    "Selling holdings through Groww MCP or API needs DDPI authorisation in the Groww app.",
+    "Set every order tool to ask / Needs approval. See agent-settings.json.example."
+  ]
+}

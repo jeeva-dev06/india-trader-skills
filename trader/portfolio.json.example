@@ -1,0 +1,9 @@
+{
+  "_comment": "Live modes only (groww_mcp / groww_api): copy to trader/portfolio.json and refresh it from the Groww holdings, positions and funds tools before ind-budget and ind-risk.",
+  "cash": 250000,
+  "positions": {
+    "TCS": {"qty": 10, "avg_price": 3900.0, "sector": "IT"}
+  },
+  "realized_today": 0,
+  "realized_week": 0
+}

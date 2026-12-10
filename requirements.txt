@@ -1,0 +1,8 @@
+# The core library and every skill script are stdlib-only (Python 3.10+).
+# Optional extras:
+#   yfinance   - zero-cost read-only price fallback (.NS / .BO)
+#   growwapi   - only for broker_mode "groww_api" (official Groww Python SDK)
+#   pytest     - to run the test suite
+yfinance>=0.2.40
+pytest>=8
+# growwapi>=1.5.0

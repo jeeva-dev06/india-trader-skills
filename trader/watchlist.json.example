@@ -1,0 +1,5 @@
+{
+  "_comment": "Copy to trader/watchlist.json. Bare NSE symbols, or .NS / .BO Yahoo symbols; never RELIANCE-NS.",
+  "symbols": ["RELIANCE", "HDFCBANK", "TCS", "INFY", "BAJAJ-AUTO", "M&M"],
+  "watch_entities": ["Example Mutual Fund", "Example Investor"]
+}
