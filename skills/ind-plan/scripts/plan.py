@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build and validate plan.json from technical.json (+ events.json event risk).
 
-  python plan.py build RELIANCE [--style swing] [--targets 3,4] [--allow-unaligned]
+  python plan.py build RELIANCE [--style swing|positional|intraday|auto] [--targets 3,4] [--allow-unaligned]
+                      [--budget INR] [--leverage 1-5] [--intraday 5m.json]
   python plan.py validate [--file trader/outputs/plan.json]
 """
 from __future__ import annotations
@@ -14,7 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from shared import plan_schema, sizing, symbols, technical  # noqa: E402
+from shared import intraday, plan_schema, session, sizing, symbols, technical  # noqa: E402
+from shared.data_provider import DataError, load_file  # noqa: E402
 from shared.india_constants import IST, constants_meta  # noqa: E402
 from shared.workspace import load_config, output_path, read_json, write_json  # noqa: E402
 
@@ -24,7 +26,10 @@ def main(argv=None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
     b.add_argument("symbol")
-    b.add_argument("--style", default="swing", choices=plan_schema.STYLES)
+    b.add_argument("--style", default="swing", choices=session.STYLES)
+    b.add_argument("--budget", type=float, help="rupees for this trade; replaces capital_inr")
+    b.add_argument("--leverage", type=float, help="1-5, MIS only")
+    b.add_argument("--intraday", help="today's 5m/15m bars saved from Groww (intraday style)")
     b.add_argument("--targets", default="3,4", help="R multiples, comma-separated")
     b.add_argument("--stop-buffer-atr", type=float, default=0.5)
     b.add_argument("--allow-unaligned", action="store_true",
@@ -44,7 +49,33 @@ def main(argv=None) -> int:
         return 0 if res["valid"] else 1
 
     sym = symbols.to_exchange(a.symbol)
+    try:
+        sess = session.make(a.budget, a.style, a.leverage)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    cfg = session.apply(load_config(), sess)
+    a.style = session.resolve_style(a.style, cfg)
     tech = (read_json(output_path("technical"), {}) or {}).get(sym)
+    snapshot = (read_json(output_path("market_snapshot"), {}) or {}).get(sym) or {}
+    targets_r = tuple(float(x) for x in a.targets.split(","))
+    if a.style == "intraday":
+        if not a.intraday:
+            print("error: intraday needs --intraday <today's 5m bars from Groww>", file=sys.stderr)
+            return 2
+        try:
+            bars = load_file(a.intraday)
+        except DataError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        found = intraday.find_setup(bars, cfg)
+        if found["setup"] == "none":
+            print(json.dumps({"symbol": sym, "built": False, "reason": found["reason"]}, indent=2))
+            return 1
+        daily = (tech or {}).get("daily", {})
+        plan = intraday.build_plan(sym, found, cfg, {"levels": daily.get("levels"),
+                                   "prev_day_high": daily.get("high20")}, targets_r, snapshot.get("sector"))
+        return finish(plan, cfg, sess, today)
     if not tech:
         print(f"error: no technical analysis for {sym}; run ind-technical first", file=sys.stderr)
         return 2
@@ -55,16 +86,21 @@ def main(argv=None) -> int:
     ev = (read_json(output_path("events"), {}) or {}).get(sym, {})
     event_list = [f"{u['date']} {u['event']}" for u in ev.get("upcoming", []) if u.get("scope") != "MARKET"]
     event_list += [f"{r['date']} {r['subject']}" for r in ev.get("recent_high_impact", [])]
-    sector = ((read_json(output_path("market_snapshot"), {}) or {}).get(sym) or {}).get("sector")
-    plan = technical.build_plan(sym, tech, a.style, a.stop_buffer_atr,
-                                tuple(float(x) for x in a.targets.split(",")),
-                                sector=sector, event_risk=event_list, today=today)
+    plan = technical.build_plan(sym, tech, a.style, a.stop_buffer_atr, targets_r,
+                                sector=snapshot.get("sector"), event_risk=event_list, today=today)
     if not tech["aligned"]:
         plan["unaligned"] = True
+    return finish(plan, cfg, sess, today)
+
+
+def finish(plan: dict, cfg: dict, sess: dict, today: dt.date) -> int:
     check = plan_schema.validate_plan(plan, today)
     plan["validation"] = check
+    plan["session"] = {**sess, "style": plan["style"]}
     if check["valid"]:
-        sizing.annotate_reward_risk(plan, load_config())
+        row = (read_json(output_path("market_snapshot"), {}) or {}).get(plan["symbol"])
+        product = "MIS" if plan["style"] == "intraday" else "CNC"
+        sizing.annotate_reward_risk(plan, cfg, session.leverage_for(product, row, cfg))
     plan.update(constants_meta())
     write_json(output_path("plan"), plan)
     print(json.dumps(plan, indent=2))

@@ -71,6 +71,15 @@ def fno_blocks(order: dict, config: dict | None, mode: str, today: dt.date) -> l
     return derivatives.gate(o, config or {}, today, mode) + [f"format: {e}" for e in o.validate()]
 
 
+def plan_context(order: dict) -> dict | None:
+    """The plan behind a BUY order, kept with the ticket so the exit monitor has all its levels."""
+    plan = read_json(output_path("plan"), None)
+    if (not plan or order.get("side") != "BUY" or plan.get("symbol") != order.get("symbol")
+            or (plan.get("stop") or {}).get("price") != order.get("stop_loss")):
+        return None
+    return {k: plan.get(k) for k in ("targets", "atr", "trail", "time_stop_days", "setup", "style")}
+
+
 def build(verdict_doc: dict, mode: str, today: dt.date | None = None, config: dict | None = None) -> dict:
     """Turn risk_verdict.json into tickets. Only PASS verdicts from today become READY."""
     today = today or dt.datetime.now(IST).date()
@@ -86,7 +95,8 @@ def build(verdict_doc: dict, mode: str, today: dt.date | None = None, config: di
         tickets.append({"index": v["index"], "order": v["order"], "fingerprint": v["fingerprint"],
                         "verdict_date": verdict_doc.get("date"), "status": status,
                         "reasons": reasons, "warnings": v.get("warnings", []),
-                        "metrics": v.get("metrics", {}), "mode": mode})
+                        "metrics": v.get("metrics", {}), "mode": mode,
+                        "verdict_at": verdict_doc.get("generated_at"), "plan": plan_context(v["order"])})
     state = _state()
     state["tickets"] = tickets
     state["built_at"] = dt.datetime.now(IST).isoformat()
@@ -175,7 +185,7 @@ def record_result(index: int, status: str, broker_id: str | None = None, note: s
     t = next((x for x in state["tickets"] if x["index"] == index), None)
     if t is None:
         raise GateError(f"no ticket #{index}")
-    if status not in ("placed", "filled", "open", "denied", "failed", "rejected"):
+    if status not in ("prepared", "placed", "filled", "open", "denied", "failed", "rejected"):
         raise ValueError("bad status")
     t["status"] = status.upper()
     entry = {"at": dt.datetime.now(IST).isoformat(), "index": index, "event": "result",
@@ -184,6 +194,31 @@ def record_result(index: int, status: str, broker_id: str | None = None, note: s
     state["log"].append(entry)
     _save(state)
     return entry
+
+
+_FILLED = re.compile(r"\b(filled|executed|done|bought|sold)\b", re.I)
+_NOT_FILLED = re.compile(r"\b(not|no|never|pending|cancell?ed|rejected|failed|partly|yet)\b|n't", re.I)
+
+
+def get(index: int) -> dict:
+    t = next((x for x in _state()["tickets"] if x["index"] == index), None)
+    if t is None:
+        raise GateError(f"no ticket #{index}; run broker.py show")
+    return t
+
+
+def confirm_fill(index: int, reply: str) -> dict:
+    """groww_chrome: the user clicked the button themselves and says the order filled."""
+    state = _state()
+    t = next((x for x in state["tickets"] if x["index"] == index), None)
+    if t is None or t["status"] != "PREPARED":
+        raise GateError(f"ticket #{index} is not PREPARED; run broker.py chrome first")
+    if not _FILLED.search(reply or "") or _NOT_FILLED.search(reply or ""):
+        raise GateError("not recorded: the user's reply does not say plainly that the order filled")
+    state["log"].append({"at": dt.datetime.now(IST).isoformat(), "index": index, "event": "approve",
+                         "reply": reply, "accepted": True, "why": "user submitted in Chrome"})
+    _save(state)
+    return t
 
 
 def placed_today(today: dt.date | None = None) -> list[str]:

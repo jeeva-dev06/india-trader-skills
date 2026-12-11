@@ -7,13 +7,34 @@ description: >-
   every number out of the model's head. Use when the user says "/ind-trader", "find me a trade",
   "run the pipeline", "what should I look at today on NSE", "start my trading day", or asks how the
   pack works.
-argument-hint: "[symbol or 'scan']"
+argument-hint: "[symbol or 'scan'] [₹ budget] [swing|intraday|auto]"
 ---
 
 # ind-trader — the orchestrator
 
 This pack is for **personal research, deterministic risk control, paper trading and human-confirmed
 execution** on NSE/BSE. It is not investment advice and it never places a live order on its own.
+
+## This chat's budget and style
+
+Take the amount, style and leverage from what the user says in this chat. Never assume an amount or a
+holding period; if no amount was given for a new buy, ask. Pass them to the scripts:
+
+```bash
+python skills/ind-trader/scripts/status.py --budget <inr> --style auto
+python skills/ind-plan/scripts/plan.py build SYM --budget <inr> --style swing
+```
+
+- `--budget` replaces `capital_inr` for this trade and caps the cash used. Percentage limits stay.
+- `--style swing` is CNC delivery held for days, on daily/weekly bars. `intraday` is MIS on 5 or
+  15 minute bars. `auto` picks intraday only inside the 09:30-14:30 IST entry window with
+  `allow_intraday` on, otherwise swing.
+- `--leverage` (1 to 5) applies to MIS in liquid stocks only; CNC is always 1x. Say that leverage
+  magnifies losses.
+- The values travel with the trade: plan.json -> orders.json -> risk_verdict.json.
+- If a stock does not fit the budget or charges eat the edge, run
+  `python skills/ind-budget/scripts/size.py affordable --budget <inr>`. It checks the stocks
+  ind-technical has already analysed, so analyse a few liquid names first.
 
 All commands run from the repository root. Every step writes one JSON file to `trader/outputs/`,
 and the next step reads it. If a file is missing or stale, run the step that writes it.
@@ -61,6 +82,8 @@ python -m shared.brokers.capabilities --tools "<comma-separated MCP tool names y
 | 9 | ind-budget | orders.json | plan.json, regime.json, portfolio |
 | 10 | ind-risk | risk_verdict.json | orders.json, market_snapshot.json |
 | 11 | ind-broker | tickets.json, journal.json | risk_verdict.json, user's yes |
+
+Open trades are checked with `python -m shared.position_monitor` (see ind-broker).
 
 Short paths: a single symbol the user already likes can start at step 6. A held position the user
 wants to exit goes straight to ind-budget (as a SELL order) -> ind-risk -> ind-broker.

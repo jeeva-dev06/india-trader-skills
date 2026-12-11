@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """INR position sizing -> outputs/orders.json.
 
-  python size.py plan                      # size outputs/plan.json (risk-based)
+  python size.py plan [--budget INR] [--leverage 1-5]     # size outputs/plan.json (risk-based)
+  python size.py affordable --budget INR [--style swing]  # which liquid stocks fit this amount
   python size.py targets --file targets.json   # portfolio weights -> whole-share buys
 Risk per trade is scaled by the regime exposure multiplier when outputs/regime.json is from today.
 """
@@ -15,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from shared import derivatives, plan_schema, sizing  # noqa: E402
+from shared import affordability, derivatives, plan_schema, session, sizing, technical  # noqa: E402
 from shared.brokers.paper_broker import PaperBroker  # noqa: E402
 from shared.india_constants import IST, STOCK_LOT_WARNING, constants_meta  # noqa: E402
 from shared.workspace import home, load_config, output_path, read_json, write_json  # noqa: E402
@@ -51,15 +52,40 @@ def fno_lot(plan: dict, cfg: dict) -> int:
     return lot
 
 
+def fit_scan(cfg: dict, cash: float, style: str) -> dict:
+    """Affordability over every stock ind-technical has analysed (daily-bar levels)."""
+    tech = read_json(output_path("technical"), {}) or {}
+    market = read_json(output_path("market_snapshot"), {}) or {}
+    plans = [technical.build_plan(s, v, style, sector=(market.get(s) or {}).get("sector"))
+             for s, v in tech.items() if v.get("daily", {}).get("atr14")]
+    res = affordability.scan(plans, cfg, cash, market)
+    for row in res["viable"] + res["rejected"]:
+        row["setup_aligned"] = bool(tech[row["symbol"]].get("aligned"))
+    res["min_budget_for_charges_inr"] = affordability.min_budget(cfg, "intraday" if style == "intraday" else "delivery")
+    return res
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("plan")
+    sp = sub.add_parser("plan")
     t = sub.add_parser("targets")
     t.add_argument("--file", required=True)
+    af = sub.add_parser("affordable")
+    for q in (sp, t, af):
+        q.add_argument("--budget", type=float, help="rupees for this trade; replaces capital_inr")
+        q.add_argument("--leverage", type=float, help="1-5, MIS only")
+    af.add_argument("--style", default="swing", choices=session.STYLES)
     a = p.parse_args(argv)
-    cfg = load_config()
+    planned = (read_json(output_path("plan"), None) or {}) if a.cmd == "plan" else {}
+    try:
+        sess = session.make(a.budget, getattr(a, "style", None), a.leverage, base=planned.get("session"))
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    cfg = session.apply(load_config(), sess)
     pf = portfolio_state(cfg)
+    pf["cash"] = session.spendable_cash(pf["cash"], cfg)
     today = dt.datetime.now(IST).date()
 
     regime = read_json(output_path("regime"), None)
@@ -73,6 +99,10 @@ def main(argv=None) -> int:
             regime_note = "regime.json is stale: full risk; re-run ind-regime"
     scaled = {**cfg, "max_risk_pct_per_trade": cfg["max_risk_pct_per_trade"] * mult}
 
+    if a.cmd == "affordable":
+        res = fit_scan(scaled, pf["cash"], session.resolve_style(a.style, cfg))
+        print(json.dumps(res, indent=2))
+        return 0 if res["viable"] else 1
     if a.cmd == "plan":
         plan = read_json(output_path("plan"), None)
         if not plan:
@@ -97,21 +127,32 @@ def main(argv=None) -> int:
         if derivative:
             segment = "futures" if fseg == "FUT" else "options"
         bse = str(plan.get("exchange", "")).upper() in ("BSE", "BFO") or sym in derivatives.BSE_INDICES
+        row = (read_json(output_path("market_snapshot"), {}) or {}).get(sym)
+        lev = 1.0 if derivative else session.leverage_for("MIS" if plan["style"] == "intraday" else "CNC", row, cfg)
         sz = sizing.size_position(plan["entry"]["price"], plan["stop"]["price"], scaled, pf["cash"],
                                   pos_val, sec_val, segment, lot, "BSE" if bse else "NSE",
-                                  target=plan["targets"][0]["price"])
+                                  target=plan["targets"][0]["price"], leverage=lev)
         orders = [plan_schema.plan_to_order(plan, sz["qty"], lot)] if sz["qty"] > 0 else []
         out = {"created_by": "ind-budget", "mode": cfg["broker_mode"], "regime": regime_note,
                "sizing": sz, "orders": orders, **constants_meta()}
         for k in ("gross_rr", "net_rr", "charge_drag_pct", "charge_drag_warning"):
             if k in sz:
                 out[k] = sz[k]
+        out["session"], out["capital_inr"] = sess, cfg["capital_inr"]
+        if plan["style"] == "intraday":
+            out["square_off_warning"] = session.square_off_warning(cfg)
+        if sess.get("leverage", 1) > 1 and lev == 1.0:
+            out["leverage_note"] = "no leverage: it applies only to MIS entries in liquid stocks"
+        if not derivative and (not orders or "charge_drag_warning" in sz):
+            fit = fit_scan(scaled, pf["cash"], plan["style"])
+            out["alternatives_that_fit"] = [r for r in fit["viable"] if r["symbol"] != sym][:5]
+            out["min_budget_for_charges_inr"] = fit["min_budget_for_charges_inr"]
         if derivative:
             out["lot_warning"] = STOCK_LOT_WARNING
     else:
         targets = read_json(a.file, [])
         orders = sizing.allocate_targets(targets, cfg, pf["cash"])
-        out = {"created_by": "ind-budget", "mode": cfg["broker_mode"], "regime": regime_note,
+        out = {"created_by": "ind-budget", "mode": cfg["broker_mode"], "regime": regime_note, "session": sess,
                "orders": orders, **constants_meta()}
     write_json(output_path("orders"), out)
     print(json.dumps(out, indent=2))

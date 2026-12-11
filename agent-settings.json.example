@@ -1,5 +1,5 @@
 {
-  "_note": "Copy the permissions block into your agent's project settings file. Order tools and the live execute command always ask; never move them to allow. 'mcp__groww' covers every Groww tool; if your client names the server differently, use that prefix (case matters).",
+  "_note": "Copy the permissions block into your agent's project settings file. Order tools, the live execute command and every browser tool that can act on a page always ask; never move them to allow, and never allow the whole chrome-devtools server. Key presses and typed text are denied because Enter can submit a form. Permission prompts cannot tell which button a click lands on: read each click prompt and deny any click on the final Buy, Sell or Confirm button. The agent must never auto-click a final order submit button; you click it yourself. 'mcp__groww' covers every Groww tool; if your client names the server differently, use that prefix (case matters).",
   "permissions": {
     "ask": [
       "mcp__groww",
@@ -7,10 +7,23 @@
       "mcp__kite__modify_order",
       "mcp__kite__cancel_order",
       "mcp__kite__place_gtt_order",
-      "Bash(python skills/ind-broker/scripts/broker.py execute:*)"
+      "Bash(python skills/ind-broker/scripts/broker.py execute:*)",
+      "Bash(python skills/ind-broker/scripts/broker.py fill:*)",
+      "mcp__chrome-devtools__click",
+      "mcp__chrome-devtools__fill",
+      "mcp__chrome-devtools__fill_form",
+      "mcp__chrome-devtools__navigate_page",
+      "mcp__chrome-devtools__new_page",
+      "mcp__chrome-devtools__evaluate_script",
+      "mcp__chrome-devtools__drag",
+      "mcp__chrome-devtools__handle_dialog",
+      "mcp__chrome-devtools__upload_file"
     ],
     "deny": [
       "mcp__nse-bhavcopy__force_gc",
+      "mcp__chrome-devtools__press_key",
+      "mcp__chrome-devtools__type_text",
+      "mcp__chrome-devtools__click_at",
       "Bash(*GROWW_ENABLE_LIVE_ORDERS*)",
       "Read(.env)",
       "Read(.env.*)"

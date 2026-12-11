@@ -36,6 +36,34 @@ Missing liquidity data is a BLOCK, by design.
 
 The day-to-day routine and the paper-to-live checklist are in [RUNBOOK.md](RUNBOOK.md).
 
+## Any amount, any chat
+
+State the amount and style in the chat ("I have ₹40,000, find me a swing trade"), or pass them:
+
+```bash
+python skills/ind-plan/scripts/plan.py build SYM --budget 40000 --style swing
+python skills/ind-budget/scripts/size.py affordable --budget 40000     # which analysed stocks fit
+python -m shared.position_monitor                                      # HOLD / TRAIL_STOP / EXIT_*
+```
+
+Intraday (MIS) needs `allow_intraday: true`, today's 5m bars (`--style intraday --intraday FILE`) and
+is limited to entries between 09:30 and 14:30 IST. Small amounts often fail the charge test: Groww's
+minimum brokerage and the DP fee on delivery sells are fixed costs.
+
+## Placing orders: two live routes
+
+| | `groww_chrome` | `groww_api` |
+| --- | --- | --- |
+| cost | free | paid Groww Trade API subscription |
+| needs | Chrome + `chrome-devtools` MCP | API keys + a SEBI-whitelisted static IP |
+| who submits | **you click the final Buy / Sell** | the script, after your yes and Allow |
+
+`groww_chrome`: the agent opens the stock on groww.in, fills side, product, quantity and limit price,
+outlines the form, prints the summary and stops. You review and click. It never handles your
+password, MPIN or OTP. The stop before the final button is a rule the agent follows, backed by your
+permission prompts; the code cannot intercept a browser click, so read each prompt. Check that your
+use of browser automation is allowed by Groww's terms.
+
 ## Connect Groww (MCP, recommended)
 
 ```bash
@@ -73,9 +101,18 @@ connector with the same address.
 `.mcp.json.example` also lists NSE's two official servers (no auth): `nse-bhavcopy` (end-of-day,
 **unadjusted** for splits and bonuses) and `cm-market` (cash quotes delayed 1-3 minutes).
 
+### Chrome-assisted orders (`groww_chrome`)
+
+1. `.mcp.json.example` includes `chrome-devtools` with `--autoConnect`. It needs Node and Chrome 144+.
+2. In Chrome, turn on remote debugging at `chrome://inspect/#remote-debugging` and Allow the prompt
+   when the agent connects. Use a Chrome profile that holds only Groww.
+3. Merge `agent-settings.json.example`, log in to groww.in yourself, and set
+   `"broker_mode": "groww_chrome"` in `trader/config.json`.
+
 ### Optional: direct API (`growwapi`)
 
-`"broker_mode": "groww_api"` uses Groww's official Python SDK (`pip install growwapi`).
+`"broker_mode": "groww_api"` uses Groww's official Python SDK (`pip install growwapi`) and needs a
+paid Trade API subscription.
 Credentials come only from environment variables (`GROWW_AUTH_TOKEN`, or `GROWW_API_KEY` +
 `GROWW_API_SECRET`; optional `GROWW_STATIC_IP_PROXY`), never from files or chat. Before any order
 the adapter checks your outbound IP against `expected_static_ip` in config (the SEBI static-IP
@@ -97,7 +134,7 @@ rule: whitelist it at groww.in/trade-api/api-keys) and refuses on a mismatch. Yo
 | 09 | `ind-timemachine` | walk-forward replay with Indian costs + seeded Monte Carlo | replay.json |
 | 10 | `ind-budget` | INR sizing, cash buffer, position/sector caps, lots | orders.json |
 | 11 | `ind-risk` | hard deterministic gate | risk_verdict.json |
-| 12 | `ind-broker` | tickets, verbatim yes, paper/MCP/API execution, GTT/SL-L guide, journal + tax | tickets.json, journal.json |
+| 12 | `ind-broker` | tickets, paper/MCP/API/Chrome-assisted execution, exit monitor, GTT/SL-L guide, journal + tax | tickets.json, journal.json |
 
 ## Layout
 
@@ -116,7 +153,10 @@ shared/technical.py         MTF confluence + plan builder
 shared/tickets.py           three-gate tickets      shared/journal.py         journal + FY tax estimate
 shared/tax_rules.py         STCG/LTCG/speculative/F&O heads and set-off rules
 shared/data_provider.py     Groww API -> yfinance (.NS/.BO) -> CSV/JSON (incl. saved Groww MCP candles)
-shared/brokers/             base (Order, ApprovedTicket), paper_broker, groww_api_adapter, capabilities
+shared/session.py           per-chat budget, style, leverage      shared/affordability.py   what fits a budget
+shared/intraday.py          ORB and VWAP pullback setups
+shared/position_monitor.py  stop / trail / target / time exits for open trades
+shared/brokers/             base (Order, ApprovedTicket), paper_broker, groww_api_adapter, groww_chrome, capabilities
 skills/<name>/SKILL.md + scripts/   trader/ (gitignored runtime state)   tests/
 ```
 

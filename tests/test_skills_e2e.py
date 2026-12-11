@@ -81,10 +81,22 @@ def test_fno_sizing_never_guesses_a_lot(tmp_home):
 
 def test_mcp_example_servers():
     servers = json.loads((ROOT / ".mcp.json.example").read_text(encoding="utf-8"))["mcpServers"]
+    chrome = servers.pop("chrome-devtools")
+    assert [chrome["command"], *chrome["args"]] == [
+        "cmd", "/c", "npx", "-y", "chrome-devtools-mcp@latest", "--autoConnect"]
     assert {k: v["url"] for k, v in servers.items()} == {
         "groww": "https://mcp.groww.in/mcp",
         "nse-bhavcopy": "https://mcp.nseindia.in/bhavcopy/cm/mcp",
         "cm-market": "https://mcp.nseindia.in/cmmkt/mcp"}
+
+
+def test_browser_tools_always_ask_and_keys_are_denied():
+    perms = json.loads((ROOT / "agent-settings.json.example").read_text(encoding="utf-8"))["permissions"]
+    assert "allow" not in perms
+    for tool in ("click", "fill", "fill_form", "evaluate_script", "navigate_page"):
+        assert f"mcp__chrome-devtools__{tool}" in perms["ask"]
+    for tool in ("press_key", "type_text"):
+        assert f"mcp__chrome-devtools__{tool}" in perms["deny"]
 
 
 def test_end_to_end_paper(tmp_home):

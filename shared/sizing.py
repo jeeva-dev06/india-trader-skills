@@ -11,7 +11,7 @@ from . import charges_calc
 def size_position(entry: float, stop: float, config: dict, cash: float,
                   existing_position_value: float = 0.0, existing_sector_value: float = 0.0,
                   segment: str = "delivery", lot_size: int = 1, exchange: str = "NSE",
-                  target: float | None = None) -> dict:
+                  target: float | None = None, leverage: float = 1.0) -> dict:
     if entry <= 0 or stop <= 0:
         raise ValueError("entry and stop must be > 0")
     if stop >= entry:
@@ -33,11 +33,12 @@ def size_position(entry: float, stop: float, config: dict, cash: float,
     caps = {"risk": qty}
     buffer = cap * config["cash_buffer_pct"] / 100
     spendable = max(0.0, cash - buffer)
-    caps["cash_buffer"] = int(spendable // (entry * 1.002))          # small headroom for buy charges
+    leverage = max(1.0, float(leverage))                              # position room only, never risk
+    caps["cash_buffer"] = int(spendable * leverage // (entry * 1.002))  # small headroom for buy charges
     caps["max_position_pct"] = int(max(0.0, cap * config["max_position_pct"] / 100
-                                       - existing_position_value) // entry)
+                                       - existing_position_value) * leverage // entry)
     caps["max_sector_pct"] = int(max(0.0, cap * config["max_sector_pct"] / 100
-                                     - existing_sector_value) // entry)
+                                     - existing_sector_value) * leverage // entry)
     caps["max_order_inr"] = int(config["max_order_inr"] // entry)
     final = min(caps.values())
     if lot_size > 1:
@@ -46,7 +47,8 @@ def size_position(entry: float, stop: float, config: dict, cash: float,
     value = final * entry
     out = {"qty": final, "lots": final // lot_size if lot_size > 1 else None, "entry": entry,
            "stop": stop, "order_value": round(value, 2), "caps": caps, "binding_limit": binding,
-           "risk_budget_inr": round(risk_budget, 2)}
+           "risk_budget_inr": round(risk_budget, 2), "leverage": leverage,
+           "margin_required_inr": round(value / leverage, 2)}
     if final > 0:
         loss = charges_calc.calculate(segment, entry, stop, final, exchange=exchange)
         out["risk_at_stop_inr"] = round(per_share_risk * final + loss["total_charges"], 2)
@@ -69,7 +71,7 @@ def size_position(entry: float, stop: float, config: dict, cash: float,
     return out
 
 
-def annotate_reward_risk(plan: dict, config: dict) -> dict:
+def annotate_reward_risk(plan: dict, config: dict, leverage: float = 1.0) -> dict:
     """Add gross_rr / net_rr to every target and to the plan (first target, which ind-risk gates).
 
     Charges depend on quantity, so net_rr is priced at the risk-based size on full capital;
@@ -78,7 +80,8 @@ def annotate_reward_risk(plan: dict, config: dict) -> dict:
     entry, stop = plan["entry"]["price"], plan["stop"]["price"]
     cash_plan = str(plan.get("segment") or "CASH").upper() == "CASH"
     segment = "intraday" if plan["style"] == "intraday" else "delivery"
-    qty = size_position(entry, stop, config, float(config["capital_inr"]), segment=segment)["qty"] if cash_plan else 0
+    qty = (size_position(entry, stop, config, float(config["capital_inr"]), segment=segment,
+                         leverage=leverage)["qty"] if cash_plan else 0)
     for t in plan["targets"]:
         t["gross_rr"] = round((t["price"] - entry) / (entry - stop), 3)
         t["net_rr"] = (charges_calc.reward_risk(segment, entry, stop, t["price"], qty)["net_rr"]

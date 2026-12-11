@@ -5,7 +5,9 @@
   python broker.py approve --index 1 --reply "<the user's reply, word for word>"
   python broker.py execute --index 1 [--ltp 2450.5]     # paper fill, or the Groww MCP payload, or growwapi
   python broker.py result  --index 1 --status placed --broker-id ID   # after an MCP call
-  python broker.py journal add|review|summary|export ...
+  python broker.py chrome  --index 1 [--slug larsen-toubro-ltd]   # groww_chrome: form instructions
+  python broker.py fill    --index 1 --price P --qty Q --reply "<the user's words>"
+  python broker.py journal add|review|summary|export|open ...
 """
 from __future__ import annotations
 
@@ -17,7 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from shared import journal, review, tickets  # noqa: E402
+from shared import journal, review, session, tickets  # noqa: E402
+from shared.brokers import groww_chrome  # noqa: E402
 from shared.brokers.base import GateError  # noqa: E402
 from shared.brokers.paper_broker import PaperBroker  # noqa: E402
 from shared.india_constants import IST  # noqa: E402
@@ -39,9 +42,43 @@ def mcp_payload(t) -> dict:
     return p
 
 
+def record_fill(t: dict, price: float, qty: int, mode: str):
+    """A filled BUY opens a monitored trade; a filled SELL closes it into the journal."""
+    o = t["order"]
+    if o.get("segment") in ("FUT", "OPT"):
+        return None
+    if o["side"] == "BUY":
+        return journal.add_open_trade(o, price, qty, mode, t.get("plan")) if o.get("stop_loss") else None
+    return journal.close_open(o["symbol"], o.get("product", "CNC"), qty, price, mode)
+
+
+def cmd_chrome(a, cfg) -> int:
+    if cfg["broker_mode"] != "groww_chrome":
+        raise GateError('broker_mode is not "groww_chrome"; only the user changes it in config.json')
+    payload = groww_chrome.build_payload(tickets.get(a.index), cfg, a.slug)
+    tickets.record_result(a.index, "prepared", note="chrome form instructions issued")
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_fill(a, cfg) -> int:
+    if cfg["broker_mode"] != "groww_chrome":
+        raise GateError("fill records a groww_chrome order only")
+    if a.price <= 0 or a.qty <= 0 or a.qty > tickets.get(a.index)["order"]["qty"]:
+        raise GateError("price must be positive and qty between 1 and the ticket quantity")
+    t = tickets.confirm_fill(a.index, a.reply)
+    recorded = record_fill(t, a.price, a.qty, "groww_chrome")
+    tickets.record_result(a.index, "filled", note="user confirmed", fill_price=a.price)
+    print(json.dumps({"recorded": recorded, "next": "place the protective GTT / SL order, then monitor with "
+                      "python -m shared.position_monitor"}, indent=2, default=str))
+    return 0
+
+
 def cmd_execute(a, cfg) -> int:
-    t = tickets.approved_ticket(a.index, config=cfg)
     mode = cfg["broker_mode"]
+    if mode == "groww_chrome":
+        raise GateError("groww_chrome never executes: use broker.py chrome, and the user clicks the button")
+    t = tickets.approved_ticket(a.index, config=cfg)
     if mode == "paper":
         snap = (read_json(output_path("market_snapshot"), {}) or {}).get(t.order.contract_id, {})
         ltp = a.ltp or snap.get("ltp")
@@ -49,6 +86,8 @@ def cmd_execute(a, cfg) -> int:
         res = pb.place_order(t, ltp=ltp, mcap_cr=snap.get("mcap_cr"),
                              slippage_override_pct=cfg["slippage_override_pct"])
         tickets.record_result(a.index, res.status, res.order_id, res.message, res.fill_price, res.charges)
+        if res.status == "filled":
+            record_fill(tickets.get(a.index), res.fill_price, res.filled_qty, "paper")
         print(json.dumps(res.__dict__, indent=2, default=str))
         return 0 if res.status in ("filled", "open") else 1
     if mode == "groww_mcp":
@@ -80,6 +119,14 @@ def main(argv=None) -> int:
     ex = sub.add_parser("execute")
     ex.add_argument("--index", type=int, required=True)
     ex.add_argument("--ltp", type=float)
+    ch = sub.add_parser("chrome")
+    ch.add_argument("--index", type=int, required=True)
+    ch.add_argument("--slug", help="Groww stock page slug, e.g. larsen-toubro-ltd")
+    fl = sub.add_parser("fill")
+    fl.add_argument("--index", type=int, required=True)
+    fl.add_argument("--price", type=float, required=True)
+    fl.add_argument("--qty", type=int, required=True)
+    fl.add_argument("--reply", required=True)
     rs = sub.add_parser("result")
     rs.add_argument("--index", type=int, required=True)
     rs.add_argument("--status", required=True, choices=["placed", "filled", "open", "denied", "failed", "rejected"])
@@ -96,13 +143,15 @@ def main(argv=None) -> int:
         ja.add_argument(f"--{f}", type=float, required=True)
     ja.add_argument("--setup", default="")
     jsub.add_parser("review")
+    jsub.add_parser("open")
     js = jsub.add_parser("summary")
     js.add_argument("--fy", required=True, help="e.g. FY2026-27")
     je = jsub.add_parser("export")
     je.add_argument("--out", required=True)
     je.add_argument("--fy")
     a = p.parse_args(argv)
-    cfg = load_config()
+    verdict_session = (read_json(output_path("risk_verdict"), {}) or {}).get("session")
+    cfg = session.apply(load_config(), verdict_session)
     today = dt.datetime.now(IST).date()
     try:
         if a.cmd == "show":
@@ -123,6 +172,10 @@ def main(argv=None) -> int:
             print(f"Recorded your yes for ticket #{a.index}: {t['order']['side']} {t['order']['qty']} "
                   f"{t['order']['symbol']}. Next: broker.py execute --index {a.index}")
             return 0
+        if a.cmd == "chrome":
+            return cmd_chrome(a, cfg)
+        if a.cmd == "fill":
+            return cmd_fill(a, cfg)
         if a.cmd == "execute":
             return cmd_execute(a, cfg)
         if a.cmd == "result":
@@ -131,6 +184,8 @@ def main(argv=None) -> int:
         if a.jcmd == "add":
             print(json.dumps(journal.add_closed_trade(a.symbol, a.trade_type, a.qty, a.buy_price, a.sell_price,
                                                       a.buy_date, a.sell_date, a.charges, a.setup), indent=2))
+        elif a.jcmd == "open":
+            print(json.dumps(journal.open_trades(), indent=2))
         elif a.jcmd == "review":
             print(json.dumps(review.review(), indent=2))
         elif a.jcmd == "summary":

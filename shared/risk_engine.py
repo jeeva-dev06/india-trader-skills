@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from . import charges_calc, derivatives, market_calendar, symbols
+from . import charges_calc, derivatives, market_calendar, session, symbols
 from .brokers.base import Order
 from .india_constants import IST, constants_meta
 from .workspace import fingerprint
@@ -103,7 +103,12 @@ def evaluate(orders: list[dict], config: dict, portfolio: dict, market: dict,
             warnings.append(f"market closed today ({status['holiday'] or 'weekend'}); order would be AMO")
         if not status["calendar_known"]:
             warnings.append("holiday list for this year is not loaded; expiry/holiday checks are partial")
-        if o.product == "MIS":
+        lev = session.leverage_for(o.product, m, config) if o.side == "BUY" and o.segment == "CASH" else 1.0
+        if o.product == "MIS" and is_entry:          # exits are never held back by the intraday rules
+            warnings.append(session.square_off_warning(config))
+            if o.segment == "CASH" and status["is_trading_day"] and not session.in_entry_window(now, config):
+                reasons.append(f"intraday: entries only {config.get('mis_entry_start', '09:30')}-"
+                               f"{config.get('mis_entry_end', '14:30')} IST")
             if not config["allow_intraday"]:
                 reasons.append("intraday: MIS disabled in config")
             if now.time() >= _hhmm(config["mis_square_off"]):
@@ -112,7 +117,7 @@ def evaluate(orders: list[dict], config: dict, portfolio: dict, market: dict,
                 reasons.append("intraday: no MIS orders on a non-trading day")
 
         # --- permissions
-        if sym in config["blocked_symbols"]:
+        if sym in config["blocked_symbols"] and is_entry:
             reasons.append("blocked: symbol is on blocked_symbols")
         if o.side == "SELL" and o.qty > held and not config["allow_short"]:
             reasons.append(f"short: selling {o.qty} but holding {held} (allow_short=false)")
@@ -188,7 +193,10 @@ def evaluate(orders: list[dict], config: dict, portfolio: dict, market: dict,
                 reasons.append(f"size: ₹{value:,.0f} below min_order_inr ₹{config['min_order_inr']:,}")
             if value > config["max_order_inr"]:
                 reasons.append(f"size: ₹{value:,.0f} above max_order_inr ₹{config['max_order_inr']:,}")
-            new_pos_val = position_value(cid, positions.get(cid, {"qty": 0, "avg_price": price})) + value
+            margin = value / lev                              # own money tied up; equals value at 1x
+            if lev > 1:
+                metrics.update({"leverage": lev, "margin_required": round(margin, 2)})
+            new_pos_val = position_value(cid, positions.get(cid, {"qty": 0, "avg_price": price})) + margin
             pos_pct = new_pos_val / cap * 100
             metrics["position_pct_after"] = round(pos_pct, 2)
             if pos_pct > config["max_position_pct"] + 1e-9:
@@ -196,7 +204,7 @@ def evaluate(orders: list[dict], config: dict, portfolio: dict, market: dict,
             sector = (o.sector or m.get("sector") or "UNKNOWN").upper()
             if sector == "UNKNOWN":
                 warnings.append("sector unknown; sector cap applied to an UNKNOWN bucket")
-            sector_val = value + sum(position_value(s, p) for s, p in positions.items()
+            sector_val = margin + sum(position_value(s, p) for s, p in positions.items()
                                      if (p.get("sector") or (market.get(s) or {}).get("sector")
                                          or "UNKNOWN").upper() == sector)
             sec_pct = sector_val / cap * 100
@@ -205,7 +213,7 @@ def evaluate(orders: list[dict], config: dict, portfolio: dict, market: dict,
                 reasons.append(f"sector: {sector} {sec_pct:.1f}% > max {config['max_sector_pct']}%")
             buy_charges = charges_calc.calculate(o.charges_segment, price, 0, o.qty,
                                                  exchange=o.charges_exchange)["total_charges"] if price else 0
-            cash_after = cash - value - buy_charges
+            cash_after = cash - margin - buy_charges
             buffer = cap * config["cash_buffer_pct"] / 100
             metrics["cash_after"] = round(cash_after, 2)
             if cash_after < buffer:
@@ -223,14 +231,14 @@ def evaluate(orders: list[dict], config: dict, portfolio: dict, market: dict,
         if okey in placed_today:
             reasons.append("duplicate: identical order already placed today")
         n_today = len(placed_today) + sum(1 for v in verdicts if v["verdict"] == "PASS")
-        if n_today >= config["max_orders_per_day"]:
+        if is_entry and n_today >= config["max_orders_per_day"]:
             reasons.append(f"daily limit: {config['max_orders_per_day']} orders per day reached")
 
         verdict = "BLOCK" if reasons else "PASS"
         if verdict == "PASS":
             seen_batch.add(k)
             if o.side == "BUY":
-                cash -= value + (buy_charges if price else 0)
+                cash -= value / lev + (buy_charges if price else 0)
                 pos = positions.setdefault(cid, {"qty": 0, "avg_price": price, "sector": o.sector or m.get("sector")})
                 pos["avg_price"] = (pos["avg_price"] * pos["qty"] + value) / (pos["qty"] + o.qty)
                 pos["qty"] += o.qty

@@ -42,6 +42,33 @@ python skills/ind-broker/scripts/broker.py execute --index 1 --ltp <current_pric
 - NSE Bhavcopy prices are not adjusted for splits or bonuses: check corporate actions before
   using them for indicators or replays.
 
+## Chrome-assisted orders (`groww_chrome`)
+
+Use this instead of `approve` and `execute` once you have switched modes yourself.
+
+1. Log in to groww.in in Chrome. Turn on remote debugging (`chrome://inspect/#remote-debugging`).
+2. **Ask:** "I have ₹<amount>. Analyse, run ind-risk, and fill the order in Chrome."
+3. Within 15 minutes of the PASS: `python skills/ind-broker/scripts/broker.py chrome --index 1`.
+4. Check every value on screen against the summary. **You** click Buy or Sell.
+5. Say "filled at <price>"; the agent records it with `broker.py fill`.
+6. Place the GTT (CNC) or SL-L (MIS) stop it printed.
+
+`groww_api` is the other live route: paid Trade API subscription and a SEBI-whitelisted static IP.
+
+## While positions are open
+
+**Ask:** "Check my positions." The agent saves Groww prices, holdings and positions to
+`trader/cache/live.json`, then runs:
+
+```bash
+python -m shared.position_monitor
+```
+
+- `TRAIL_STOP`: move your GTT to the new stop. `EXIT_*`: ind-risk, then sell.
+- Cancel the old GTT when you sell, or it can sell a second time.
+- Intraday: exit by 15:05; later, Groww squares off and charges ₹50 + GST.
+- The monitor runs only when you ask. Keep a stop order at the broker.
+
 ## Post-market (15:45)
 
 1. **Positions.** Paper: read `trader/paper_ledger.json`. Live: refresh `trader/portfolio.json`
@@ -50,7 +77,8 @@ python skills/ind-broker/scripts/broker.py execute --index 1 --ltp <current_pric
    - The paper broker does **not** trigger stops or fill resting orders by itself. If a stop was
      hit, put the SELL through `ind-risk` and `ind-broker` like any other order.
    - Live: confirm a GTT or SL order exists in the Groww app for every holding.
-3. **Journal** each closed trade (charges from `python -m shared.charges_calc` or the contract note):
+3. **Journal.** Paper fills and confirmed Chrome fills are recorded automatically. Add by hand only
+   trades made another way (charges from `python -m shared.charges_calc` or the contract note):
 
 ```bash
 python -m shared.charges_calc --segment delivery --buy 1000 --sell 1100 --qty 10 --json

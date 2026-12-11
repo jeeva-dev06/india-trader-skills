@@ -9,7 +9,8 @@ import csv
 import datetime as dt
 from pathlib import Path
 
-from . import tax_rules
+from . import charges_calc, tax_rules
+from .india_constants import IST
 from .workspace import home, read_json, write_json
 
 
@@ -67,3 +68,65 @@ def export_csv(path: str | Path, fy: str | None = None) -> int:
         w.writeheader()
         w.writerows(trades)
     return len(trades)
+
+
+# ------------------------------------------------------------------ open trades (exit monitor)
+def open_trades() -> list[dict]:
+    return (read_json(journal_path(), {}) or {}).get("open", [])
+
+
+def _write_open(rows: list[dict]) -> None:
+    data = read_json(journal_path(), {"trades": []})
+    data.setdefault("trades", [])
+    data["open"] = rows
+    write_json(journal_path(), data)
+
+
+def add_open_trade(order: dict, fill_price: float, qty: int, mode: str, plan: dict | None = None,
+                   when: dt.datetime | None = None) -> dict:
+    """Record a filled BUY with the plan the monitor will enforce."""
+    when = when or dt.datetime.now(IST)
+    if not order.get("stop_loss"):
+        raise ValueError("an open trade needs a stop_loss")
+    if fill_price <= 0 or qty <= 0:
+        raise ValueError("fill price and quantity must be positive")
+    plan = plan or {}
+    targets = plan.get("targets") or ([{"price": order["target"], "exit_pct": 100}] if order.get("target") else [])
+    rows = open_trades()
+    trade = {"id": f"{order['symbol']}-{when:%Y%m%d-%H%M%S}-{len(rows) + 1}", "symbol": order["symbol"],
+             "exchange": order.get("exchange", "NSE"), "product": order.get("product", "CNC"),
+             "qty": int(qty), "initial_qty": int(qty), "entry_price": float(fill_price),
+             "entry_date": when.date().isoformat(), "stop": order["stop_loss"],
+             "initial_stop": order["stop_loss"], "targets": [t["price"] for t in targets],
+             "exit_pcts": [t.get("exit_pct", 100) for t in targets], "atr": plan.get("atr"),
+             "trail": plan.get("trail") or {"method": "none"}, "time_stop_days": plan.get("time_stop_days"),
+             "setup": plan.get("setup") or order.get("tag") or "", "highest": float(fill_price), "mode": mode}
+    _write_open(rows + [trade])
+    return trade
+
+
+def update_open(trade_id: str, changes: dict) -> None:
+    rows = open_trades()
+    for t in rows:
+        if t["id"] == trade_id:
+            t.update(changes)
+    _write_open(rows)
+
+
+def close_open(symbol: str, product: str, qty: int, price: float, mode: str,
+               when: dt.datetime | None = None) -> list[dict]:
+    """Apply a filled SELL to the oldest matching open trades and journal the closed part."""
+    when = when or dt.datetime.now(IST)
+    rows, closed, left = open_trades(), [], int(qty)
+    for t in rows:
+        if left <= 0 or t["symbol"] != symbol or t["product"] != product or t.get("mode") != mode:
+            continue
+        n = min(left, t["qty"])
+        kind = "intraday" if product == "MIS" else "delivery"
+        charges = charges_calc.calculate(kind, t["entry_price"], price, n)["total_charges"]
+        t["qty"] -= n
+        left -= n
+        closed.append((t, n, kind, charges))
+    _write_open([t for t in rows if t["qty"] > 0])
+    return [add_closed_trade(symbol, kind, n, t["entry_price"], price, t["entry_date"], when.date().isoformat(),
+                             charges, t.get("setup", ""), notes=mode) for t, n, kind, charges in closed]

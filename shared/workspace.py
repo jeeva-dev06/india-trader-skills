@@ -14,7 +14,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-BROKER_MODES = ("paper", "groww_mcp", "groww_api")
+BROKER_MODES = ("paper", "groww_mcp", "groww_api", "groww_chrome")
 
 DEFAULT_CONFIG: dict = {
     "capital_inr": 500000,
@@ -40,6 +40,12 @@ DEFAULT_CONFIG: dict = {
     "min_mcap_cr": 500.0,
     "min_avg_traded_value_cr": 5.0,
     "mis_square_off": "15:10",
+    "mis_entry_start": "09:30",           # no new MIS entries outside this window
+    "mis_entry_end": "14:30",
+    "mis_exit_by": "15:05",               # sell MIS yourself by now: broker auto square-off is charged
+    "mis_min_traded_value_cr": 100.0,     # leverage applies only to stocks at least this liquid
+    "quote_max_age_min": 5,
+    "pass_max_age_min": 15,               # groww_chrome: how old a risk PASS may be
     "slippage_override_pct": None,
     "blocked_symbols": [],
     "expected_static_ip": "",

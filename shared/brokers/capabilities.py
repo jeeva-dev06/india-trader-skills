@@ -76,6 +76,9 @@ def main(argv: list[str] | None = None) -> int:
             tools += [ln.strip() for ln in fh if ln.strip()]
     result = classify(tools)
     result["broker_mode"] = load_config()["broker_mode"]
+    if result["broker_mode"] == "groww_chrome" and not result["tools"]["place_order"]:
+        result["execution_path"] = ("Chrome-assisted: broker.py chrome fills the groww.in form, "
+                                    "the user clicks the final button")
     if not a.no_write:
         write_json(output_path("capabilities"), result)
     print(json.dumps(result, indent=2))

@@ -13,6 +13,11 @@
       "type": "http",
       "url": "https://mcp.nseindia.in/cmmkt/mcp",
       "_note": "Official NSE, no auth. Cash quotes delayed 1-3 minutes: not for order pricing."
+    },
+    "chrome-devtools": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "chrome-devtools-mcp@latest", "--autoConnect"],
+      "_note": "Only for broker_mode groww_chrome. Windows form; on macOS/Linux use command npx and drop /c. Needs Node, Chrome 144+ and remote debugging turned on at chrome://inspect/#remote-debugging. Chrome asks you to Allow each connection. The agent can see every tab and signed-in site in that Chrome profile, so use a profile that holds only Groww."
     }
   },
   "_optional_servers_move_into_mcpServers_to_enable": {

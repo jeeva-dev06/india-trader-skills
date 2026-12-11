@@ -16,7 +16,17 @@ description: >-
 ```bash
 python skills/ind-budget/scripts/size.py plan                                  # from trader/outputs/plan.json
 python skills/ind-budget/scripts/size.py targets --file trader/cache/targets.json
+python skills/ind-budget/scripts/size.py plan --budget <inr> [--leverage 5]    # this trade only
+python skills/ind-budget/scripts/size.py affordable --budget <inr> [--style swing|intraday|auto]
 ```
+
+`--budget` replaces `capital_inr` and caps the cash used; without it, the plan's own session is used.
+`--leverage` applies to MIS in liquid stocks (`mis_min_traded_value_cr`) and widens the position room
+only: risk at the stop is never levered.
+
+`affordable` lists which analysed stocks fit the budget after charges (quantity, net reward:risk,
+charge drag) and why the others do not. When a plan does not fit, `orders.json` carries
+`alternatives_that_fit` and `min_budget_for_charges_inr`. Offer those; never raise a limit.
 
 `targets.json`: `[{"symbol": "TCS", "weight_pct": 30, "price": 4000, "sector": "IT", "stop_loss": 3700, "target": 4600}]`.
 

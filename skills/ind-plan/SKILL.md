@@ -13,8 +13,18 @@ description: >-
 ## Build
 
 ```bash
-python skills/ind-plan/scripts/plan.py build RELIANCE [--style swing|positional|intraday] [--targets 3,4] [--stop-buffer-atr 0.5]
+python skills/ind-plan/scripts/plan.py build RELIANCE [--style swing|positional|intraday|auto] [--targets 3,4] [--stop-buffer-atr 0.5]
+python skills/ind-plan/scripts/plan.py build RELIANCE --style intraday --intraday trader/cache/RELIANCE_5m.json --budget <inr> [--leverage 5]
 ```
+
+## Intraday (MIS)
+
+Save today's 5 or 15 minute candles from the Groww historical-candle tool and pass the file with
+`--intraday`. The script drops the forming bar, refuses stale bars, and only works between 09:30 and
+14:30 IST. It looks for an opening-range breakout (stop at the middle of the range) or a VWAP
+pullback (stop below the pullback low). No setup means no plan. Every intraday plan carries the
+manual square-off warning: close by 15:05 IST to avoid Groww's ₹50 + GST auto square-off fee.
+These intraday setups are **not backtested** (ind-timemachine replays daily bars): say so.
 
 Needs `technical.json` for the symbol (run ind-technical first). It refuses to build when the
 timeframes are not aligned; `--allow-unaligned` builds a study plan marked `"unaligned": true`

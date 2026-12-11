@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from shared import risk_engine, tickets  # noqa: E402
+from shared import risk_engine, session, tickets  # noqa: E402
 from shared.brokers.paper_broker import PaperBroker  # noqa: E402
 from shared.india_constants import IST  # noqa: E402
 from shared.workspace import ConfigError, home, load_config, output_path, read_json, write_json  # noqa: E402
@@ -60,10 +60,18 @@ def main(argv=None) -> int:
         print("error: no orders.json; run ind-budget", file=sys.stderr)
         return 2
     orders = doc["orders"] if isinstance(doc, dict) else doc
+    try:
+        sess = session.make(base=doc.get("session") if isinstance(doc, dict) else None)
+    except ValueError as e:
+        print(f"config error: {e}", file=sys.stderr)
+        return 2
+    cfg = session.apply(cfg, sess)
     market = read_json(output_path("market_snapshot"), {}) or {}
     now = dt.datetime.now(IST)
     history, portfolio = history_and_portfolio(cfg, market, now.date())
+    portfolio = {**portfolio, "cash": session.spendable_cash(portfolio.get("cash", cfg["capital_inr"]), cfg)}
     res = risk_engine.evaluate(orders, cfg, portfolio, market, history, now)
+    res["session"], res["capital_inr"] = sess, cfg["capital_inr"]
     if not a.no_write:
         write_json(output_path("risk_verdict"), res)
     if a.json:
@@ -78,6 +86,8 @@ def main(argv=None) -> int:
             for w in v["warnings"]:
                 print(f"        warn   {w}")
         s = res["summary"]
+        if sess.get("budget_inr"):
+            print(f"Limits applied to the session budget ₹{cfg['capital_inr']:,.0f}.")
         print(f"{s['passed']} passed, {s['blocked']} blocked. Cash after passed orders: "
               f"₹{s['cash_after_passed']:,.0f}. Market: {res['market_phase']}.")
         if res.get("constants_warning"):
