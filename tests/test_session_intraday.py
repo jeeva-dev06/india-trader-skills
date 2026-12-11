@@ -50,7 +50,8 @@ def test_leverage_widens_position_room_but_not_risk():
 
 def mis_order(**kw):
     return {"symbol": "RELIANCE", "side": "BUY", "qty": 200, "order_type": "LIMIT", "price": 100.0,
-            "product": "MIS", "stop_loss": 98.0, "target": 108.0, "setup": "orb", **kw}
+            "product": "MIS", "stop_loss": 98.0, "target": 108.0, "setup": "orb", "index_direction": "BULLISH",
+            **kw}
 
 
 def check(order, cfg, now=NOW, positions=None, history=None):

@@ -46,6 +46,9 @@ limit together is caught. Each verdict carries a fingerprint of the exact order.
 - **setup**: every new entry must name the chart setup behind it (`setup` on the order). Missing,
   `"none"` or a study-only plan (`--allow-unaligned`) is a `no_setup` BLOCK, however good the
   reward:risk. Exits are not checked. Orders from `size.py targets` name no setup, so their buys block.
+- **index** (long MIS entries only): the order's `index_direction` from ind-plan. BEARISH is a
+  BLOCK; missing or UNKNOWN is a BLOCK (fail closed); CHOPPY passes with a warning. ind-broker
+  repeats this check. CNC entries and exits are not checked.
 - format, symbol; MIS disabled / after `mis_square_off` / on a holiday
 - `blocked_symbols`; shorts (`allow_short`)
 - F&O: blocked unless `allow_fno` is true; needs NFO/BFO, NRML or MIS, `expiry`, a verified

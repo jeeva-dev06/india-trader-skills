@@ -15,7 +15,7 @@ import re
 from . import derivatives
 from .brokers.base import ApprovedTicket, GateError, Order
 from .india_constants import IST
-from .risk_engine import no_setup
+from .risk_engine import index_gate, no_setup
 from .workspace import output_path, read_json, write_json
 
 _REJECT_WORDS = re.compile(r"\b(all|every|both|everything|rest|batch|bulk)\b", re.I)
@@ -73,11 +73,13 @@ def fno_blocks(order: dict, config: dict | None, mode: str, today: dt.date) -> l
 
 
 def broker_blocks(order: dict, config: dict | None, mode: str, today: dt.date) -> list[str]:
-    """What the broker refuses whatever the verdict file says: F&O rules and BUYs with no setup."""
+    """What the broker refuses whatever the verdict file says: F&O rules, BUYs with no setup and
+    MIS longs against a BEARISH (or unread) NIFTY."""
     blocks = fno_blocks(order, config, mode, today)
     if str(order.get("side", "")).upper() == "BUY":
         try:
-            blocks += no_setup(Order.from_dict(order))
+            o = Order.from_dict(order)
+            blocks += no_setup(o) + index_gate(o)
         except TypeError as e:
             blocks.append(f"format: {e}")
     return blocks

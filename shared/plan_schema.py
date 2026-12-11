@@ -95,6 +95,8 @@ def plan_to_order(plan: dict, qty: int, lot_size: int = 1) -> dict:
             "stop_loss": plan["stop"]["price"], "target": plan["targets"][0]["price"],
             "sector": plan.get("sector"), "tag": plan.get("setup"), "setup": plan.get("setup"),
             "study_only": bool(plan.get("unaligned") or plan.get("study_only"))}
+    if plan["style"] == "intraday":
+        order["index_direction"] = (plan.get("index_direction") or {}).get("direction")
     segment = str(plan.get("segment") or "CASH").upper()
     if segment in derivatives.SEGMENTS:
         bse = str(order["exchange"]).upper() in ("BSE", "BFO") or order["symbol"] in derivatives.BSE_INDICES

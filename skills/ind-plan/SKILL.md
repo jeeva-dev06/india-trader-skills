@@ -14,7 +14,7 @@ description: >-
 
 ```bash
 python skills/ind-plan/scripts/plan.py build RELIANCE [--style swing|positional|intraday|auto] [--targets 3,4] [--stop-buffer-atr 0.5]
-python skills/ind-plan/scripts/plan.py build RELIANCE --style intraday --intraday trader/cache/RELIANCE_5m.json --budget <inr> [--leverage 5]
+python skills/ind-plan/scripts/plan.py build RELIANCE --style intraday --intraday trader/cache/RELIANCE_5m.json --index trader/cache/NIFTY_5m.json --budget <inr> [--leverage 5]
 ```
 
 ## Intraday (MIS)
@@ -25,6 +25,12 @@ Save today's 5 or 15 minute candles from the Groww historical-candle tool and pa
 pullback (stop below the pullback low). No setup means no plan. Every intraday plan carries the
 manual square-off warning: close by 15:05 IST to avoid Groww's ₹50 + GST auto square-off fee.
 These intraday setups are **not backtested** (ind-timemachine replays daily bars): say so.
+
+`--index` is required: NIFTY 5-minute candles from Groww (segment INDEX), saved whole so the previous
+session warms up the EMAs. `shared.intraday.index_direction` reads it as BULLISH (close above the
+session TWAP, EMA9 above EMA21, EMA9 rising, EMA21 not falling), BEARISH (the mirror image), CHOPPY
+(mixed) or UNKNOWN (stale, not 5-minute, or fewer than 24 bars). BEARISH or UNKNOWN: no plan.
+CHOPPY: the plan is built with a warning. The direction is copied into the plan and the order.
 
 Needs `technical.json` for the symbol (run ind-technical first). It refuses to build when the
 timeframes are not aligned; `--allow-unaligned` builds a study plan marked `"unaligned": true`

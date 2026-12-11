@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from .. import charges_calc, session
 from ..india_constants import IST
-from ..risk_engine import no_setup
+from ..risk_engine import index_gate, no_setup
 from .base import GateError, Order
 
 ORIGIN = "https://groww.in"
@@ -67,8 +67,8 @@ def build_payload(ticket: dict, config: dict, slug: str | None = None, now: dt.d
         raise GateError("groww_chrome handles cash equity CNC and MIS only")
     if order.order_type != "LIMIT":
         raise GateError("groww_chrome fills LIMIT orders only")
-    if order.side == "BUY" and no_setup(order):
-        raise GateError("BLOCKED: " + "; ".join(no_setup(order)))
+    if order.side == "BUY" and (no_setup(order) or index_gate(order)):
+        raise GateError("BLOCKED: " + "; ".join(no_setup(order) + index_gate(order)))
 
     exit_order = order.side == "SELL"
     metrics = ticket.get("metrics") or {}

@@ -39,6 +39,20 @@ python skills/ind-plan/scripts/plan.py build SYM --budget <inr> --style swing
 All commands run from the repository root. Every step writes one JSON file to `trader/outputs/`,
 and the next step reads it. If a file is missing or stale, run the step that writes it.
 
+## Intraday scan (MIS)
+
+Start the session in the repository root, or the NSE `cm-market` server in `.mcp.json` does not load.
+
+1. Save one Groww `get_ltp` response for the watchlist, then pre-rank it. Fetch 5-minute candles only
+   for the names it selects (at most 5): `python -m shared.intraday rank quotes.json`
+2. Save NIFTY 5-minute candles (segment INDEX) and read the direction:
+   `python -m shared.intraday direction trader/cache/NIFTY_5m.json`
+3. Build with `plan.py build SYM --style intraday --intraday <SYM 5m> --index <NIFTY 5m>`.
+4. Before quoting a price as live, check its age by the feed's own timestamp, never by the order the
+   tool calls ran in: `python -m shared.intraday feed ages.json` (list of `{source, symbol, ts}`).
+   Over 15 s (`intraday_quote_max_age_s`) is stale for intraday pricing. Groww `tsInMillis` is in
+   seconds; NSE `latestTimestamp` is IST.
+
 ## Golden rules (apply to every skill in the pack)
 
 1. **Zero mental math.** Every indicator, size, charge, R multiple, probability and tax figure comes

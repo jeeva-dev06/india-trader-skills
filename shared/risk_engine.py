@@ -52,6 +52,20 @@ def no_setup(o: Order) -> list[str]:
     return []
 
 
+def index_gate(o: Order) -> list[str]:
+    """Why a long MIS entry may not trade on NIFTY's intraday direction (empty list: it may).
+    BEARISH blocks; a missing or unread direction blocks too (fail closed). Exits are never checked."""
+    if o.side != "BUY" or o.product != "MIS" or o.segment != "CASH":
+        return []
+    d = o.index_direction.strip().upper() if isinstance(o.index_direction, str) else ""
+    if d == "BEARISH":
+        return ["index: NIFTY intraday direction is BEARISH; long MIS entries are blocked"]
+    if d not in ("BULLISH", "CHOPPY"):
+        return ["index: NIFTY intraday direction missing or unread (fail closed); "
+                "build the plan with --index <NIFTY 5m bars>"]
+    return []
+
+
 def evaluate(orders: list[dict], config: dict, portfolio: dict, market: dict,
              history: dict | None = None, now: dt.datetime | None = None) -> dict:
     now = (now or dt.datetime.now(IST)).astimezone(IST)
@@ -125,6 +139,9 @@ def evaluate(orders: list[dict], config: dict, portfolio: dict, market: dict,
                 reasons.append(f"intraday: past MIS square-off time {config['mis_square_off']}")
             if not status["is_trading_day"]:
                 reasons.append("intraday: no MIS orders on a non-trading day")
+            reasons += index_gate(o)
+            if o.side == "BUY" and str(o.index_direction or "").upper() == "CHOPPY":
+                warnings.append("index: NIFTY intraday direction is CHOPPY; the long has no market tailwind")
 
         if is_entry:                                 # a good reward:risk never replaces a setup
             reasons += no_setup(o)

@@ -2,7 +2,7 @@
 """Build and validate plan.json from technical.json (+ events.json event risk).
 
   python plan.py build RELIANCE [--style swing|positional|intraday|auto] [--targets 3,4] [--allow-unaligned]
-                      [--budget INR] [--leverage 1-5] [--intraday 5m.json]
+                      [--budget INR] [--leverage 1-5] [--intraday 5m.json --index NIFTY_5m.json]
   python plan.py validate [--file trader/outputs/plan.json]
 """
 from __future__ import annotations
@@ -30,6 +30,7 @@ def main(argv=None) -> int:
     b.add_argument("--budget", type=float, help="rupees for this trade; replaces capital_inr")
     b.add_argument("--leverage", type=float, help="1-5, MIS only")
     b.add_argument("--intraday", help="today's 5m/15m bars saved from Groww (intraday style)")
+    b.add_argument("--index", help="NIFTY 5m bars saved from Groww, with the previous session (intraday)")
     b.add_argument("--targets", default="3,4", help="R multiples, comma-separated")
     b.add_argument("--stop-buffer-atr", type=float, default=0.5)
     b.add_argument("--allow-unaligned", action="store_true",
@@ -60,21 +61,31 @@ def main(argv=None) -> int:
     snapshot = (read_json(output_path("market_snapshot"), {}) or {}).get(sym) or {}
     targets_r = tuple(float(x) for x in a.targets.split(","))
     if a.style == "intraday":
-        if not a.intraday:
-            print("error: intraday needs --intraday <today's 5m bars from Groww>", file=sys.stderr)
+        if not a.intraday or not a.index:
+            print("error: intraday needs --intraday <today's 5m bars from Groww> and "
+                  "--index <NIFTY 5m bars from Groww>", file=sys.stderr)
             return 2
         try:
-            bars = load_file(a.intraday)
+            bars, index_bars = load_file(a.intraday), load_file(a.index)
         except DataError as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
         found = intraday.find_setup(bars, cfg)
-        if found["setup"] == "none":
-            print(json.dumps({"symbol": sym, "built": False, "reason": found["reason"]}, indent=2))
+        direction = intraday.index_direction(index_bars, cfg)
+        blocks = [] if found["setup"] != "none" else [found["reason"]]
+        if direction["direction"] not in ("BULLISH", "CHOPPY"):
+            blocks.append(f"NIFTY intraday direction {direction['direction']}: {direction['reason']}; "
+                          "long MIS entries are blocked")
+        if blocks:
+            print(json.dumps({"symbol": sym, "built": False, "reason": "; ".join(blocks),
+                              "index_direction": direction}, indent=2))
             return 1
         daily = (tech or {}).get("daily", {})
         plan = intraday.build_plan(sym, found, cfg, {"levels": daily.get("levels"),
                                    "prev_day_high": daily.get("high20")}, targets_r, snapshot.get("sector"))
+        plan["index_direction"] = direction
+        if direction["direction"] == "CHOPPY":
+            plan["warnings"].append("NIFTY intraday direction is CHOPPY: the long has no market tailwind")
         return finish(plan, cfg, sess, today)
     if not tech:
         print(f"error: no technical analysis for {sym}; run ind-technical first", file=sys.stderr)

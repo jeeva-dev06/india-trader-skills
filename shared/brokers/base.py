@@ -47,6 +47,7 @@ class Order:
     option_type: str | None = None
     setup: str | None = None             # the chart setup behind an entry; ind-risk requires one
     study_only: bool = False             # built to look at numbers (--allow-unaligned), never to trade
+    index_direction: str | None = None   # NIFTY intraday direction behind a MIS entry (ind-plan)
 
     def validate(self) -> list[str]:
         errs = []
@@ -102,6 +103,8 @@ class Order:
             del out["setup"]
         if not out["study_only"]:
             del out["study_only"]
+        if out["index_direction"] is None:
+            del out["index_direction"]
         return out
 
     def key(self) -> str:

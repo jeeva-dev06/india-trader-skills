@@ -45,6 +45,7 @@ DEFAULT_CONFIG: dict = {
     "mis_exit_by": "15:05",               # sell MIS yourself by now: broker auto square-off is charged
     "mis_min_traded_value_cr": 100.0,     # leverage applies only to stocks at least this liquid
     "quote_max_age_min": 5,
+    "intraday_quote_max_age_s": 15,     # a quote older than this is stale for intraday pricing
     "pass_max_age_min": 15,               # groww_chrome: how old a risk PASS may be
     "slippage_override_pct": None,
     "blocked_symbols": [],
