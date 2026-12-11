@@ -28,6 +28,9 @@ only: risk at the stop is never levered.
 charge drag) and why the others do not. When a plan does not fit, `orders.json` carries
 `alternatives_that_fit` and `min_budget_for_charges_inr`. Offer those; never raise a limit.
 
+Buys from `targets` name no chart setup, so ind-risk blocks them (`no_setup`): use it to see whole
+share quantities, and build a plan for anything you mean to buy.
+
 `targets.json`: `[{"symbol": "TCS", "weight_pct": 30, "price": 4000, "sector": "IT", "stop_loss": 3700, "target": 4600}]`.
 
 ## Where the cash comes from

@@ -98,7 +98,7 @@ def test_run_saves_the_raised_stop_and_closing_moves_it_to_the_journal():
 
 def ticket(**order):
     o = {"symbol": "LT", "side": "BUY", "qty": 3, "order_type": "LIMIT", "price": 4113.0, "product": "CNC",
-         "stop_loss": 4008.16, "target": 4500.0, **order}
+         "stop_loss": 4008.16, "target": 4500.0, "setup": "pullback_to_ema20", **order}
     return {"index": 1, "order": o, "fingerprint": Order.from_dict(o).key(), "status": "READY",
             "verdict_at": NOW.isoformat(), "metrics": {}}
 

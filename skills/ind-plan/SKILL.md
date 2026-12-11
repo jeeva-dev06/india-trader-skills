@@ -28,7 +28,7 @@ These intraday setups are **not backtested** (ind-timemachine replays daily bars
 
 Needs `technical.json` for the symbol (run ind-technical first). It refuses to build when the
 timeframes are not aligned; `--allow-unaligned` builds a study plan marked `"unaligned": true`
-that you must call out. Events from `events.json` are copied into `event_risk`.
+that you must call out. A study plan can never be traded: ind-risk and ind-broker block it. Events from `events.json` are copied into `event_risk`.
 
 Plan rules (in `shared/technical.py`):
 

@@ -25,6 +25,9 @@ needs **three gates, every time**:
 3. **The agent's own permission prompt**: the Groww MCP order tool, or the `broker.py execute`
    command in `groww_api` mode, is set to *ask* / *Needs approval*, and the user clicks Allow once.
 
+A BUY with no setup or from a study-only plan is refused here too (`no_setup`), even if an old
+`risk_verdict.json` says PASS. Never add or rename a `setup` to get an order through.
+
 ## Commands
 
 ```bash

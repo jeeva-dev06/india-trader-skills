@@ -102,15 +102,15 @@ def test_browser_tools_always_ask_and_keys_are_denied():
 def test_end_to_end_paper(tmp_home):
     env = {**os.environ, "INDIA_TRADER_HOME": str(tmp_home), "PYTHONIOENCODING": "utf-8"}
     bars = make_bars(320)
-    # close at a new high so no resistance caps the targets
+    # a 20-day breakout on volume: a real setup, with no resistance above to cap the targets
     top = max(b["high"] for b in bars) * 1.01
-    bars[-1].update(close=round(top, 2), high=round(top * 1.002, 2))
+    bars[-1].update(close=round(top, 2), high=round(top * 1.002, 2), volume=400000.0)
     f = tmp_home / "cache_bars.json"
     f.write_text(json.dumps(bars), encoding="utf-8")
 
     r = run("skills/ind-technical/scripts/mtf.py", "TESTCO", "--file", str(f), env=env)
     assert r.returncode == 0, r.stderr
-    r = run("skills/ind-plan/scripts/plan.py", "build", "TESTCO", "--allow-unaligned", env=env)
+    r = run("skills/ind-plan/scripts/plan.py", "build", "TESTCO", env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     plan = json.loads((tmp_home / "outputs" / "plan.json").read_text(encoding="utf-8"))
     entry = plan["entry"]["price"]

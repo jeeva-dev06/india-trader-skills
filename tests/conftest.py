@@ -73,4 +73,5 @@ def good_market():
 @pytest.fixture
 def good_order():
     return {"symbol": "RELIANCE", "side": "BUY", "qty": 40, "order_type": "LIMIT", "price": 2450.0,
-            "product": "CNC", "stop_loss": 2380.0, "target": 2600.0, "sector": "ENERGY"}
+            "product": "CNC", "stop_loss": 2380.0, "target": 2600.0, "sector": "ENERGY",
+            "setup": "pullback_to_ema20"}

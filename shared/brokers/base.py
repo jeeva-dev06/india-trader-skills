@@ -45,6 +45,8 @@ class Order:
     lots: int | None = None
     strike: float | None = None
     option_type: str | None = None
+    setup: str | None = None             # the chart setup behind an entry; ind-risk requires one
+    study_only: bool = False             # built to look at numbers (--allow-unaligned), never to trade
 
     def validate(self) -> list[str]:
         errs = []
@@ -95,7 +97,12 @@ class Order:
 
     def to_dict(self) -> dict:
         """Empty derivative fields are left out, so cash orders and fingerprints are unchanged."""
-        return {k: v for k, v in asdict(self).items() if v is not None or k not in derivatives.FIELDS}
+        out = {k: v for k, v in asdict(self).items() if v is not None or k not in derivatives.FIELDS}
+        if out["setup"] is None:
+            del out["setup"]
+        if not out["study_only"]:
+            del out["study_only"]
+        return out
 
     def key(self) -> str:
         return fingerprint(self.to_dict())

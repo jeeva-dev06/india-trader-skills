@@ -43,6 +43,9 @@ Missing mcap or traded value for a new cash entry is a BLOCK ("fail closed"), no
 Orders are evaluated in file order as if each earlier PASS had filled, so a batch that breaks a
 limit together is caught. Each verdict carries a fingerprint of the exact order.
 
+- **setup**: every new entry must name the chart setup behind it (`setup` on the order). Missing,
+  `"none"` or a study-only plan (`--allow-unaligned`) is a `no_setup` BLOCK, however good the
+  reward:risk. Exits are not checked. Orders from `size.py targets` name no setup, so their buys block.
 - format, symbol; MIS disabled / after `mis_square_off` / on a holiday
 - `blocked_symbols`; shorts (`allow_short`)
 - F&O: blocked unless `allow_fno` is true; needs NFO/BFO, NRML or MIS, `expiry`, a verified

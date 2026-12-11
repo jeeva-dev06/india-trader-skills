@@ -15,6 +15,7 @@ import re
 from . import derivatives
 from .brokers.base import ApprovedTicket, GateError, Order
 from .india_constants import IST
+from .risk_engine import no_setup
 from .workspace import output_path, read_json, write_json
 
 _REJECT_WORDS = re.compile(r"\b(all|every|both|everything|rest|batch|bulk)\b", re.I)
@@ -71,6 +72,17 @@ def fno_blocks(order: dict, config: dict | None, mode: str, today: dt.date) -> l
     return derivatives.gate(o, config or {}, today, mode) + [f"format: {e}" for e in o.validate()]
 
 
+def broker_blocks(order: dict, config: dict | None, mode: str, today: dt.date) -> list[str]:
+    """What the broker refuses whatever the verdict file says: F&O rules and BUYs with no setup."""
+    blocks = fno_blocks(order, config, mode, today)
+    if str(order.get("side", "")).upper() == "BUY":
+        try:
+            blocks += no_setup(Order.from_dict(order))
+        except TypeError as e:
+            blocks.append(f"format: {e}")
+    return blocks
+
+
 def plan_context(order: dict) -> dict | None:
     """The plan behind a BUY order, kept with the ticket so the exit monitor has all its levels."""
     plan = read_json(output_path("plan"), None)
@@ -89,7 +101,7 @@ def build(verdict_doc: dict, mode: str, today: dt.date | None = None, config: di
         status = "READY" if v["verdict"] == "PASS" and fresh else (
             "STALE" if v["verdict"] == "PASS" else "BLOCKED")
         reasons = list(v.get("reasons", []))
-        extra = [r for r in fno_blocks(v["order"], config, mode, today) if r not in reasons]
+        extra = [r for r in broker_blocks(v["order"], config, mode, today) if r not in reasons]
         if extra:
             status, reasons = "BLOCKED", reasons + extra
         tickets.append({"index": v["index"], "order": v["order"], "fingerprint": v["fingerprint"],
@@ -145,7 +157,7 @@ def approve(index: int, reply: str, today: dt.date | None = None, config: dict |
     if t["verdict_date"] != today.isoformat():
         raise GateError("the risk PASS is not from today")
     mode = (config or {}).get("broker_mode", t.get("mode", "paper"))
-    blocks = fno_blocks(t["order"], config, mode, today)
+    blocks = broker_blocks(t["order"], config, mode, today)
     if blocks:
         raise GateError("BLOCKED: " + "; ".join(blocks))
     ok, why = is_explicit_yes(reply, t["order"], index)
@@ -169,7 +181,7 @@ def approved_ticket(index: int, today: dt.date | None = None,
     if t is None or t["status"] != "APPROVED":
         raise GateError(f"ticket #{index} is not APPROVED")
     mode = (config or {}).get("broker_mode", t.get("mode", "paper"))
-    blocks = fno_blocks(t["order"], config, mode, today or dt.datetime.now(IST).date())
+    blocks = broker_blocks(t["order"], config, mode, today or dt.datetime.now(IST).date())
     if blocks:
         raise GateError("BLOCKED: " + "; ".join(blocks))
     at = ApprovedTicket(order=Order.from_dict(t["order"]), risk_fingerprint=t["fingerprint"],

@@ -8,7 +8,7 @@ from tests.conftest import FIXED_NOW, FIXED_TODAY
 
 OPT = {"symbol": "NIFTY", "side": "BUY", "qty": 130, "lots": 2, "lot_size": 65, "order_type": "LIMIT",
        "price": 120.0, "product": "NRML", "exchange": "NFO", "segment": "OPT", "expiry": "2026-12-29",
-       "strike": 24000, "option_type": "CE", "stop_loss": 100.0, "target": 180.0}
+       "strike": 24000, "option_type": "CE", "stop_loss": 100.0, "target": 180.0, "setup": "breakout_20d"}
 FUT = {**{k: v for k, v in OPT.items() if k not in ("strike", "option_type")}, "segment": "FUT",
        "qty": 65, "lots": 1, "price": 24000.0, "stop_loss": 23900.0, "target": 24300.0}
 

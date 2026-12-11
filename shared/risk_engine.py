@@ -42,6 +42,16 @@ def parse_band(value) -> tuple[float | None, bool]:
     return float(value), False
 
 
+def no_setup(o: Order) -> list[str]:
+    """Why an entry has no tradeable setup (empty list: it has one). Exits are never checked."""
+    if o.study_only:
+        return ["no_setup: study-only plan (timeframes not aligned); never tradeable"]
+    name = o.setup.strip().lower() if isinstance(o.setup, str) else ""
+    if name in ("", "none"):
+        return ["no_setup: the order names no chart setup; entries need one from ind-plan"]
+    return []
+
+
 def evaluate(orders: list[dict], config: dict, portfolio: dict, market: dict,
              history: dict | None = None, now: dt.datetime | None = None) -> dict:
     now = (now or dt.datetime.now(IST)).astimezone(IST)
@@ -115,6 +125,9 @@ def evaluate(orders: list[dict], config: dict, portfolio: dict, market: dict,
                 reasons.append(f"intraday: past MIS square-off time {config['mis_square_off']}")
             if not status["is_trading_day"]:
                 reasons.append("intraday: no MIS orders on a non-trading day")
+
+        if is_entry:                                 # a good reward:risk never replaces a setup
+            reasons += no_setup(o)
 
         # --- permissions
         if sym in config["blocked_symbols"] and is_entry:
